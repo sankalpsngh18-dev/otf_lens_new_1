@@ -1,25 +1,22 @@
 import * as React from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import {
-  BarChart3, Boxes, ClipboardList, Database, File, FileText, GitCommit, Layers, ListTree, PanelLeft, PanelRight, ScrollText, Settings, Sigma, SlidersHorizontal, Tag, Trash2,
+  ArrowRight, BarChart3, Boxes, ClipboardList, Database, File, FileText, GitCommit, Layers, ListTree, PanelLeft, PanelRight, ScrollText, Settings, Sigma, SlidersHorizontal, Tag, Trash2,
 } from 'lucide-react'
 import { tablesApi } from '@/api'
-import type { MetadataNode, StorageNode } from '@/api/types'
+import type { MetadataNode } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CopyLinkButton } from '@/components/common/blocks'
-import { EmptyState } from '@/components/common/feedback'
 import { VirtualTree } from '@/components/tree/VirtualTree'
 import { useLazyTree } from '@/components/tree/useLazyTree'
+import { FileDiagramMode, FileLineageView } from '@/features/fileTree/FileLineage'
 import { NodeDetails } from '@/features/metadata/NodeDetails'
 import { RawInspector } from '@/features/metadata/RawInspector'
-import { StorageGate } from '@/features/storage/StorageGate'
-import { StoragePathDetail } from '@/features/storage/StoragePathDetail'
-import { StorageTree } from '@/features/storage/StorageTree'
 import { useTableOverview, useTableRef } from '@/hooks/useTable'
 import { clamp, parseIntOr } from '@/lib/utils'
-import { useSelectionStore, useUiStore } from '@/stores'
+import { normalizeTreeMode, useSelectionStore, useUiStore, type TreeMode } from '@/stores'
 
 const KIND_ICON: Record<string, React.ReactNode> = {
   table: <Database className="h-4 w-4 text-primary" />, metadata: <ListTree className="h-4 w-4 text-primary" />, 'metadata-json': <FileText className="h-4 w-4" />,
@@ -59,6 +56,18 @@ function LogicalTree({ tableRef, loadedAt, selectedId, onSelect }: { tableRef: s
   )
 }
 
+const MODES: { id: TreeMode; label: string; hint: string }[] = [
+  { id: 'structure', label: 'Table structure', hint: 'Schemas, specs, snapshots and refs. Stops at the manifest list.' },
+  { id: 'lineage', label: 'File lineage', hint: 'metadata.json → manifest list → manifests → files, for the selected snapshot.' },
+  { id: 'diagram', label: 'Diagram', hint: 'The same chain drawn as boxes.' },
+]
+
+/** Snapshot id of a structure-tree node that leads into file lineage (a snapshot or its manifest list). */
+function lineageSnapshotOf(nodeId: string): string | null {
+  const m = /^(?:snapshot|mlist):(-?\d+)$/.exec(nodeId)
+  return m ? m[1] : null
+}
+
 export default function MetadataExplorerPage() {
   const ref = useTableRef()
   const overview = useTableOverview(ref)
@@ -66,10 +75,10 @@ export default function MetadataExplorerPage() {
   const { leftSize, rightSize, leftCollapsed, rightCollapsed, treeMode, setSizes, setTreeMode } = useUiStore()
   const storedNode = useSelectionStore((s) => s.nodeByTable[ref] ?? null)
   const setStoredNode = useSelectionStore((s) => s.setNode)
+  const setSnapshot = useSelectionStore((s) => s.setSnapshot)
   const nodeId = sp.get('node') ?? storedNode ?? 'table'
-  const mode = (sp.get('mode') as 'logical' | 'storage' | null) ?? treeMode
-  const storagePath = sp.get('path')
-  const [pickedStorage, setPickedStorage] = React.useState<StorageNode | null>(null)
+  const urlMode = sp.get('mode')
+  const mode = normalizeTreeMode(urlMode ?? treeMode)
   const leftRef = React.useRef<ImperativePanelHandle>(null)
   const rightRef = React.useRef<ImperativePanelHandle>(null)
 
@@ -82,16 +91,27 @@ export default function MetadataExplorerPage() {
 
   // keep the URL in sync (debounced for pane drags) so the view is a stable permalink
   React.useEffect(() => {
+    if (urlMode === 'storage') return
     const h = setTimeout(() => {
       const next = new URLSearchParams(sp)
-      next.set('node', nodeId)
       next.set('mode', mode)
-      next.set('l', String(Math.round(leftSize)))
-      next.set('r', String(Math.round(rightSize)))
+      if (mode === 'structure') {
+        next.set('node', nodeId)
+        next.set('l', String(Math.round(leftSize)))
+        next.set('r', String(Math.round(rightSize)))
+      } else {
+        next.delete('l'); next.delete('r')
+      }
       if (next.toString() !== sp.toString()) setSp(next, { replace: true })
     }, 250)
     return () => clearTimeout(h)
-  }, [nodeId, mode, leftSize, rightSize, sp, setSp])
+  }, [urlMode, nodeId, mode, leftSize, rightSize, sp, setSp])
+
+  // the storage tree now lives only on the Storage page; keep old links working
+  if (urlMode === 'storage') {
+    const path = sp.get('path')
+    return <Navigate replace to={`/t/${encodeURIComponent(ref)}/storage${path ? `?path=${encodeURIComponent(path)}` : ''}`} />
+  }
 
   const select = (id: string) => {
     setStoredNode(ref, id)
@@ -99,55 +119,60 @@ export default function MetadataExplorerPage() {
     next.set('node', id)
     setSp(next)
   }
-  const setMode = (m: 'logical' | 'storage') => {
+  const setMode = (m: TreeMode) => {
     setTreeMode(m)
     const next = new URLSearchParams(sp)
     next.set('mode', m)
     setSp(next)
   }
+  const openLineage = (snapshotId: string) => {
+    setSnapshot(ref, snapshotId)
+    setMode('lineage')
+  }
   const loadedAt = overview.data?.table.loaded_at_ms
-  const rawNode = mode === 'logical' ? nodeId : null
+  const lineageSnap = mode === 'structure' ? lineageSnapshotOf(nodeId) : null
+  const active = MODES.find((m) => m.id === mode)!
 
   return (
     <div className="flex h-full min-h-[560px] flex-col">
-      <div className="flex items-center gap-2 border-b px-3 py-1.5">
-        <Button size="sm" variant="ghost" aria-pressed={!leftCollapsed} aria-label={leftCollapsed ? 'Show tree pane' : 'Hide tree pane'} onClick={() => (leftCollapsed ? leftRef.current?.expand() : leftRef.current?.collapse())}><PanelLeft className="h-4 w-4" /> Tree</Button>
-        <div role="group" aria-label="Tree mode" className="inline-flex rounded-md border p-0.5 text-xs">
-          {(['logical', 'storage'] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`rounded px-2.5 py-1 capitalize ${mode === m ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}>{m} tree</button>)}
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
+        {mode === 'structure' && <Button size="sm" variant="ghost" aria-pressed={!leftCollapsed} aria-label={leftCollapsed ? 'Show tree pane' : 'Hide tree pane'} onClick={() => (leftCollapsed ? leftRef.current?.expand() : leftRef.current?.collapse())}><PanelLeft className="h-4 w-4" /> Tree</Button>}
+        <div role="radiogroup" aria-label="Explorer mode" className="inline-flex rounded-md bg-muted p-0.5 text-xs">
+          {MODES.map((m) => (
+            <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} onClick={() => setMode(m.id)}
+              className={`rounded px-3 py-1 ${mode === m.id ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{m.label}</button>
+          ))}
         </div>
+        <span className="hidden text-xs text-muted-foreground md:inline">{active.hint}</span>
         <div className="ml-auto flex items-center gap-2">
+          {lineageSnap && <Button size="sm" variant="outline" onClick={() => openLineage(lineageSnap)}>Open file lineage <ArrowRight className="h-3.5 w-3.5" /></Button>}
           <CopyLinkButton label="Copy view link" />
-          <Button size="sm" variant="ghost" aria-pressed={!rightCollapsed} aria-label={rightCollapsed ? 'Show JSON pane' : 'Hide JSON pane'} onClick={() => (rightCollapsed ? rightRef.current?.expand() : rightRef.current?.collapse())}>JSON <PanelRight className="h-4 w-4" /></Button>
+          {mode === 'structure' && <Button size="sm" variant="ghost" aria-pressed={!rightCollapsed} aria-label={rightCollapsed ? 'Show JSON pane' : 'Hide JSON pane'} onClick={() => (rightCollapsed ? rightRef.current?.expand() : rightRef.current?.collapse())}>JSON <PanelRight className="h-4 w-4" /></Button>}
         </div>
       </div>
-      <PanelGroup direction="horizontal" className="min-h-0 flex-1">
-        <Panel ref={leftRef} id="left" order={1} defaultSize={initial.current.l} minSize={12} collapsible collapsedSize={0} onResize={(s) => s > 0 && setSizes({ leftSize: s })} onCollapse={() => setSizes({ leftCollapsed: true })} onExpand={() => setSizes({ leftCollapsed: false })} className="min-w-0">
-          <div className="h-full overflow-hidden bg-card" aria-label="Metadata tree pane">
-            {mode === 'logical' ? (
+      {mode === 'lineage' && <div className="min-h-0 flex-1 overflow-auto p-4"><FileLineageView tableRef={ref} /></div>}
+      {mode === 'diagram' && <div className="min-h-0 flex-1 overflow-auto p-4"><FileDiagramMode tableRef={ref} /></div>}
+      {mode === 'structure' && (
+        <PanelGroup direction="horizontal" className="min-h-0 flex-1">
+          <Panel ref={leftRef} id="left" order={1} defaultSize={initial.current.l} minSize={12} collapsible collapsedSize={0} onResize={(s) => s > 0 && setSizes({ leftSize: s })} onCollapse={() => setSizes({ leftCollapsed: true })} onExpand={() => setSizes({ leftCollapsed: false })} className="min-w-0">
+            <div className="h-full overflow-hidden bg-card" aria-label="Metadata tree pane">
               <LogicalTree tableRef={ref} loadedAt={loadedAt} selectedId={nodeId} onSelect={(n) => select(n.id)} />
-            ) : (
-              <div className="h-full overflow-auto p-1"><StorageGate tableRef={ref} compact>{() => (
-                <StorageTree tableRef={ref} mode="compare" rootPath={overview.data?.table.location} revealPath={storagePath} selectedPath={pickedStorage?.path ?? storagePath} onSelect={(n) => setPickedStorage(n)} />
-              )}</StorageGate></div>
-            )}
-          </div>
-        </Panel>
-        <PanelResizeHandle className="resize-handle" aria-label="Resize tree pane" />
-        <Panel id="center" order={2} minSize={20} className="min-w-0">
-          <div className="h-full overflow-auto p-4" aria-label="Selected object details">
-            {mode === 'logical' ? <NodeDetails tableRef={ref} nodeId={nodeId} onSelectNode={select} /> : (
-              pickedStorage || storagePath ? <StoragePathDetail tableRef={ref} node={pickedStorage ?? ({ type: 'file', name: storagePath!.split('/').pop() ?? '', path: storagePath!, kind: 'data', role: 'unknown', size: null, records: null, in_metadata: true, in_storage: null, partition: null, snapshot_count: null, recent: false })} />
-                : <EmptyState title="Select a file or folder" description="Storage mode shows how folders and files in object storage relate to the metadata (live, historical, orphan, missing…)." />
-            )}
-          </div>
-        </Panel>
-        <PanelResizeHandle className="resize-handle" aria-label="Resize JSON pane" />
-        <Panel ref={rightRef} id="right" order={3} defaultSize={initial.current.r} minSize={12} collapsible collapsedSize={0} onResize={(s) => s > 0 && setSizes({ rightSize: s })} onCollapse={() => setSizes({ rightCollapsed: true })} onExpand={() => setSizes({ rightCollapsed: false })} className="min-w-0">
-          <div className="h-full bg-card" aria-label="Raw JSON inspector pane">
-            {rawNode ? <RawInspector tableRef={ref} nodeId={rawNode} loadedAt={loadedAt} /> : <EmptyState title="Raw JSON" description="Switch to the logical tree to inspect raw metadata JSON." className="m-3" />}
-          </div>
-        </Panel>
-      </PanelGroup>
+            </div>
+          </Panel>
+          <PanelResizeHandle className="resize-handle" aria-label="Resize tree pane" />
+          <Panel id="center" order={2} minSize={20} className="min-w-0">
+            <div className="h-full overflow-auto p-4" aria-label="Selected object details">
+              <NodeDetails tableRef={ref} nodeId={nodeId} onSelectNode={select} />
+            </div>
+          </Panel>
+          <PanelResizeHandle className="resize-handle" aria-label="Resize JSON pane" />
+          <Panel ref={rightRef} id="right" order={3} defaultSize={initial.current.r} minSize={12} collapsible collapsedSize={0} onResize={(s) => s > 0 && setSizes({ rightSize: s })} onCollapse={() => setSizes({ rightCollapsed: true })} onExpand={() => setSizes({ rightCollapsed: false })} className="min-w-0">
+            <div className="h-full bg-card" aria-label="Raw JSON inspector pane">
+              <RawInspector tableRef={ref} nodeId={nodeId} loadedAt={loadedAt} />
+            </div>
+          </Panel>
+        </PanelGroup>
+      )}
     </div>
   )
 }

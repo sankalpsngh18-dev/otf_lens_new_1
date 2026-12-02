@@ -1,3 +1,4 @@
+/** File lineage and diagram views of a table (formerly the File Tree page); rendered as modes of the Metadata Explorer. */
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, File, FileJson, FileMinus, Layers, ListTree } from 'lucide-react'
@@ -5,7 +6,7 @@ import { fileTreeApi, rawNodeFor, tablesApi } from '@/api'
 import type { MetadataNode } from '@/api'
 import type { LayoutGraph } from '@/api/assistant'
 import { FileLayoutDiagram } from '@/features/fileDiagram/FileLayoutDiagram'
-import { KeyValue, PageHeader } from '@/components/common/blocks'
+import { KeyValue } from '@/components/common/blocks'
 import { EntryStatusBadge } from '@/components/common/badges'
 import { ErrorPanel, LoadingBlock } from '@/components/common/feedback'
 import { JsonViewer } from '@/components/json/JsonViewer'
@@ -14,7 +15,7 @@ import { VirtualTree } from '@/components/tree/VirtualTree'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FileActionButtons, useFileActions } from '@/features/metadata/NodeDetails'
-import { useTableOverview, useTableRef } from '@/hooks/useTable'
+import { useTableOverview } from '@/hooks/useTable'
 import { formatBytes, formatNumber, formatTs, partitionLabel } from '@/lib/utils'
 import { useSelectedSnapshot } from '@/stores'
 
@@ -142,13 +143,13 @@ function DiagramDetails({ tableRef, graph, focus }: { tableRef: string; graph: L
         {path && <p className="break-all text-xs text-muted-foreground">{path}</p>}
       </div>
       <KeyValue items={items} />
-      {stack && <p className="text-xs text-muted-foreground">Open the <b>Tree</b> view and expand the manifest to list the individual files.</p>}
+      {stack && <p className="text-xs text-muted-foreground">Switch to <b>File lineage</b> and expand the manifest to list the individual files.</p>}
       <RawContent tableRef={tableRef} nodeId={focus} rawId={rawId} />
     </div>
   )
 }
 
-function DiagramView({ tableRef, snapshot, resetKey }: { tableRef: string; snapshot: string | null; resetKey: string }) {
+export function FileDiagramView({ tableRef, snapshot, resetKey }: { tableRef: string; snapshot: string | null; resetKey: string }) {
   const q = useQuery({ queryKey: ['table', tableRef, 'file-diagram', resetKey], queryFn: () => fileTreeApi.diagram(tableRef) })
   const [focus, setFocus] = React.useState<string | null>(null)
   React.useEffect(() => setFocus(null), [resetKey])
@@ -172,14 +173,18 @@ function DiagramView({ tableRef, snapshot, resetKey }: { tableRef: string; snaps
   )
 }
 
-export default function FileTreePage() {
-  const tableRef = useTableRef()
+/** Shared reset key: the lineage and diagram views reload when the table, its metadata file or the picked snapshot changes. */
+function useLineageKey(tableRef: string) {
   const overview = useTableOverview(tableRef)
   const [snapshot] = useSelectedSnapshot(tableRef)
+  return { snapshot, overview, resetKey: `${tableRef}|${snapshot ?? ''}|${overview.data?.table.metadata_location ?? ''}` }
+}
+
+/** Physical lineage tree: metadata.json -> manifest list -> manifests -> data / delete files. The only tree that lists files. */
+export function FileLineageView({ tableRef }: { tableRef: string }) {
+  const { snapshot, overview, resetKey } = useLineageKey(tableRef)
   const actions = useFileActions(tableRef)
   const [selected, setSelected] = React.useState<MetadataNode | null>(null)
-  const [view, setView] = React.useState<'tree' | 'diagram'>('diagram')
-  const resetKey = `${tableRef}|${snapshot ?? ''}|${overview.data?.table.metadata_location ?? ''}`
 
   const tree = useLazyTree<MetadataNode>({
     getId: (n) => n.id,
@@ -209,28 +214,17 @@ export default function FileTreePage() {
   const rootStatus = tree.children['__root__']?.status
 
   return (
-    <div className="space-y-4 p-4">
-      <PageHeader
-        title="File tree"
-        description={<>Physical lineage of the table: the metadata file points to a manifest list, which points to manifests, which point to data and delete files.{' '}
-          {snapshot ? <>Showing snapshot <code className="font-mono">{snapshot}</code>.</> : <>Showing the current snapshot (change it with the picker above).</>}</>}
-      />
-      <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Structure levels">
+    <div className="space-y-3">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground" aria-label="Structure levels">
         {LEVELS.map((l, i) => (
-          <li key={l.kind} className="flex items-start gap-2 rounded-md border bg-card p-2 text-xs">
-            {ICONS[l.kind]}
-            <span><b>{i + 1}. {l.title}</b><br /><span className="text-muted-foreground">{l.text}</span></span>
+          <li key={l.kind} className="flex items-center gap-1.5" title={l.text}>
+            {i > 0 && <span aria-hidden>→</span>}
+            {ICONS[l.kind]}<span>{l.title}</span>
           </li>
         ))}
+        <li className="ml-2">· {snapshot ? <>snapshot <code className="font-mono">{snapshot}</code></> : 'current snapshot'} · loads 100 entries at a time</li>
       </ol>
-      <div role="tablist" aria-label="File view" className="inline-flex rounded-md border p-0.5">
-        {(['diagram', 'tree'] as const).map((v) => (
-          <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
-            className={`rounded px-3 py-1 text-sm ${view === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}>{v === 'diagram' ? 'Diagram' : 'Tree'}</button>
-        ))}
-      </div>
-      {view === 'diagram' && <DiagramView tableRef={tableRef} snapshot={snapshot} resetKey={resetKey} />}
-      {view === 'tree' && <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 rounded-lg border bg-card">
           {rootStatus === 'error' ? (
             <div className="p-3"><ErrorPanel error={new Error(tree.children['__root__']?.error ?? 'Failed to load')} onRetry={() => tree.retry(null)} /></div>
@@ -251,11 +245,17 @@ export default function FileTreePage() {
           )}
         </div>
         <div className="min-w-0 rounded-lg border bg-card p-3" aria-live="polite">
-          {selected ? <Details tableRef={tableRef} node={selected} actions={actions} /> : <p className="text-sm text-muted-foreground">Select a file in the tree to see its details. Use the arrow keys to move, → to expand and ← to collapse.</p>}
+          {selected ? <Details tableRef={tableRef} node={selected} actions={actions} /> : <p className="text-sm text-muted-foreground">Select a manifest or file to see its details. Use the arrow keys to move, → to expand and ← to collapse.</p>}
         </div>
-      </div>}
+      </div>
       {actions.overlays}
-      <p className="text-xs text-muted-foreground">Last loaded {formatTs(overview.data?.table.loaded_at_ms)}. Large manifests load 100 entries at a time (“Load more…”).</p>
+      <p className="text-xs text-muted-foreground">Last loaded {formatTs(overview.data?.table.loaded_at_ms)}.</p>
     </div>
   )
+}
+
+/** Diagram mode of the explorer: the same chain drawn as boxes. */
+export function FileDiagramMode({ tableRef }: { tableRef: string }) {
+  const { snapshot, resetKey } = useLineageKey(tableRef)
+  return <FileDiagramView tableRef={tableRef} snapshot={snapshot} resetKey={resetKey} />
 }

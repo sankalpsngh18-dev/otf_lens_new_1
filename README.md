@@ -31,7 +31,7 @@ CLI (same services as the UI): `otflens connection test -c "OTF Lens Demo (sampl
 
 | Area | Highlights |
 |------|------------|
-| Metadata explorer | logical tree (metadata.json -> snapshots -> manifest list -> manifests -> entries), **File Tree** page (metadata file -> manifest list -> manifests -> data/delete files), decoded Avro, raw JSON viewer, commit graph |
+| Metadata explorer | one Explorer page with three modes: **Table structure** (metadata.json -> schemas, specs, snapshots, refs; stops at the manifest list), **File lineage** (metadata file -> manifest list -> manifests -> data/delete files, lazy and paginated) and **Diagram**; decoded Avro, raw JSON viewer, commit graph |
 | Assistant | chat panel on every table: *what changed between these two snapshots?*, health, orphans, schema, writers, retention, SQL - answers computed from real metadata (optional LLM phrasing, off by default) |
 | Storage explorer | metadata-driven / storage-driven / comparison trees, orphan + missing + outside-location detection, treemap/sunburst |
 | File explorer | millions of entries via an on-disk SQLite index, server-side filters/sort/group, lineage, Parquet/Puffin/delete-file/deletion-vector readers |

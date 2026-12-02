@@ -20,7 +20,6 @@ const StoragePage = React.lazy(() => import('@/pages/table/StoragePage'))
 const SnapshotsPage = React.lazy(() => import('@/pages/table/SnapshotsPage'))
 const SchemasPage = React.lazy(() => import('@/pages/table/SchemasPage'))
 const FilesPage = React.lazy(() => import('@/pages/table/FilesPage'))
-const FileTreePage = React.lazy(() => import('@/pages/table/FileTreePage'))
 const AnalyticsPage = React.lazy(() => import('@/pages/table/AnalyticsPage'))
 const DiagnosticsPage = React.lazy(() => import('@/pages/table/DiagnosticsPage'))
 const PlannerPage = React.lazy(() => import('@/pages/table/PlannerPage'))
@@ -96,7 +95,7 @@ export function AppRoutes() {
               <Route path="snapshots/:snapshotId" element={<SnapshotsPage />} />
               <Route path="schemas" element={<SchemasPage />} />
               <Route path="files" element={<FilesPage />} />
-              <Route path="file-tree" element={<FileTreePage />} />
+              <Route path="file-tree" element={<Navigate replace to="../metadata?mode=lineage" />} />
               <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="diagnostics" element={<DiagnosticsPage />} />
               <Route path="planner" element={<PlannerPage />} />

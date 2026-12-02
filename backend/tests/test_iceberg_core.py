@@ -42,6 +42,7 @@ def test_manifest_listing_and_tree(wh):
     assert len(snaps) == 2
     ml = h.logical_tree(snaps[0].id)
     assert ml[0].kind == "manifest-list"
+    assert ml[0].has_children is False  # structure tree stops at the manifest list; files live in the lineage view
     mans = h.logical_tree(ml[0].id)
     assert mans and mans[0].kind == "manifest"
     entries = h.logical_tree(h.logical_tree(mans[0].id)[0].id)

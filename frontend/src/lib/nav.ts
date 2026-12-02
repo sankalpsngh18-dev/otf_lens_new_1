@@ -1,5 +1,5 @@
 import {
-  Activity, Boxes, Database, FileText, FlaskConical, FolderTree, GitBranch, GitCompare, HardDrive, Home, Layers, Microscope, Network, Plug, Search,
+  Activity, Boxes, Database, FileText, FlaskConical, FolderTree, GitBranch, GitCompare, HardDrive, Home, Layers, Microscope, Plug, Search,
   ScrollText, Settings2, TerminalSquare,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -26,12 +26,11 @@ const t = (suffix: string) => (ref: string | null) => (ref ? `/t/${encodeURIComp
 export const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: Home, to: () => '/', group: 'workspace' },
   { id: 'catalog', label: 'Catalog Explorer', icon: Database, to: () => '/catalog', perm: 'tables:read', group: 'workspace' },
-  { id: 'metadata', label: 'Metadata Explorer', icon: FolderTree, to: t('/metadata'), needsTable: true, supports: ['metadata_tree'], group: 'workspace' },
+  { id: 'metadata', label: 'Explorer', icon: FolderTree, to: t('/metadata'), needsTable: true, supports: ['metadata_tree'], group: 'workspace' },
   { id: 'storage', label: 'Storage Explorer', icon: HardDrive, to: t('/storage'), needsTable: true, supports: ['storage_tree'], group: 'workspace' },
   { id: 'snapshots', label: 'Snapshots', icon: GitBranch, to: t('/snapshots'), needsTable: true, supports: ['snapshots'], group: 'workspace' },
   { id: 'schemas', label: 'Schemas', icon: Layers, to: t('/schemas'), needsTable: true, supports: ['schema_history'], group: 'workspace' },
   { id: 'files', label: 'Files', icon: FileText, to: t('/files'), needsTable: true, supports: ['files'], group: 'workspace' },
-  { id: 'file-tree', label: 'File Tree', icon: Network, to: t('/file-tree'), needsTable: true, supports: ['files'], group: 'workspace' },
   { id: 'analytics', label: 'Analytics', icon: Activity, to: t('/analytics'), needsTable: true, supports: ['analytics'], group: 'analyze' },
   { id: 'diagnostics', label: 'Diagnostics', icon: Microscope, to: t('/diagnostics'), needsTable: true, supports: ['diagnostics'], group: 'analyze' },
   { id: 'planner', label: 'What-if Planner', icon: FlaskConical, to: t('/planner'), needsTable: true, supports: ['scan_planning', 'retention_planner', 'compaction_planner'], perm: 'planners:run', group: 'plan' },

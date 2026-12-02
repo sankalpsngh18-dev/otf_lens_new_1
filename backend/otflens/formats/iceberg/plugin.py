@@ -405,8 +405,10 @@ class IcebergTableHandle(TableHandle):
             if not snap.manifest_list and not snap.manifests:
                 return []
             label = basename(snap.manifest_list) if snap.manifest_list else "inline manifests (V1)"
-            return [MetadataNode(id=f"mlist:{sid}", label=label, kind="manifest-list", path=snap.manifest_list, has_children=True,
-                                 count=len(self.manifests(sid)))]
+            # The structure tree stops here: manifests and files are browsed in the file-lineage view (``file_tree``).
+            # ``mlist:``/``manifest:``/``entries:`` ids still resolve below for deep links and the raw viewer.
+            return [MetadataNode(id=f"mlist:{sid}", label=label, kind="manifest-list", path=snap.manifest_list, has_children=False,
+                                 count=len(self.manifests(sid)), attrs={"lineage": True})]
         if node_id.startswith("mlist:"):
             sid = int(node_id.split(":")[1])
             infos = self.manifests(sid)

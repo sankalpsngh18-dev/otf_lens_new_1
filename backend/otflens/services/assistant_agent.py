@@ -146,7 +146,7 @@ def t_find_files(ctx, args):
     items = [{"path": r["path"], "size": r["size"], "records": r["records"], "partition": r["partition_key"], "type": r["file_type"],
               "added_in_snapshot": r["snapshot_id"]} for r in rows]
     return base.Result("files", f"{total} file(s) match in snapshot {snap.snapshot_id}; showing {len(items)} ordered by {sort}.", {"total": total, "files": items},
-                       [base._src("File explorer", "/files"), base._src("File tree", "/file-tree")])
+                       [base._src("File explorer", "/files"), base._src("File lineage", "/metadata?mode=lineage")])
 
 
 def t_file_history(ctx, args):

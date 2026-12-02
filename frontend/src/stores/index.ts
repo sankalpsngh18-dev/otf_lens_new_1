@@ -3,7 +3,11 @@ import { persist } from 'zustand/middleware'
 import type { User } from '@/api/types'
 
 export type Theme = 'light' | 'dark' | 'contrast'
-export type TreeMode = 'logical' | 'storage'
+export type TreeMode = 'structure' | 'lineage' | 'diagram'
+/** Metadata Explorer mode from a URL or persisted value; older values ('logical', 'storage', unknown) fall back to the structure tree. */
+export function normalizeTreeMode(v: string | null | undefined): TreeMode {
+  return v === 'lineage' || v === 'diagram' ? v : 'structure'
+}
 
 /** Session state. The access token is never held in JS: the browser keeps it in an HttpOnly cookie. */
 interface AuthState {
@@ -54,7 +58,7 @@ export const useUiStore = create<UiState>()(
       rightSize: 30,
       leftCollapsed: false,
       rightCollapsed: false,
-      treeMode: 'logical',
+      treeMode: 'structure',
       activeConnectionId: null,
       activeTableRef: null,
       filesColumnVisibility: {},
